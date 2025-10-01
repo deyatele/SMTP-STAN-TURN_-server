@@ -1,0 +1,55 @@
+services:
+  coturn:
+    image: coturn/coturn:latest
+    network_mode: "host"
+    command: >
+      turnserver -a -v -L 0.0.0.0
+      --realm=${TURN_REALM}
+      --use-auth-secret
+      --static-auth-secret=${TURN_SECRET}
+      --cert=/etc/turn/certs/cert.pem
+      --pkey=/etc/turn/certs/key.pem
+      --listening-port=3478
+      --tls-listening-port=5349
+      --min-port=49160 --max-port=49200
+    environment:
+      - TURN_REALM=${TURN_REALM}
+      - TURN_SECRET=${TURN_SECRET}
+    volumes:
+      - ./certs:/etc/turn/certs
+    restart: unless-stopped
+
+  nats:
+    image: nats:2.10-alpine
+    ports:
+      - "4222:4222"
+      - "8222:8222"
+    command: [
+      "-js",
+      "-m", "8222",
+      "--store_dir", "/data"
+    ]
+    volumes:
+      - ./nats-data:/data
+    restart: unless-stopped
+
+  turn-cred-api:
+    build: ./turn-cred-api
+    container_name: turn-cred-api
+    ports:
+      - "3030:3030"
+    environment:
+      - TURN_SECRET=${TURN_SECRET}
+      - TURN_REALM=${TURN_REALM}
+      - NATS_URL=${NATS_URL}
+    depends_on:
+      - nats
+    restart: unless-stopped
+
+  smtp:
+    image: maildev/maildev
+    container_name: smtp
+    ports:
+      - "1080:1080"
+      - "1025:1025"
+    restart: unless-stopped
